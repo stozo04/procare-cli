@@ -44,8 +44,9 @@ snapshot: ## Local GoReleaser cross-compile snapshot
 	goreleaser build --snapshot --clean
 
 .PHONY: check-agents
-check-agents: ## Verify Claude/Cursor/Codex skill mirrors stay in sync
+check-agents: ## Verify Claude/Cursor/Codex skill mirrors and PR template validator
 	python3 scripts/sync-harness-skills.py --check
+	python3 scripts/test-check-pr-template.py
 
 .PHONY: check-clawhub
 check-clawhub: ## Fail if clawhub skill publish would ship anything outside allowlist
