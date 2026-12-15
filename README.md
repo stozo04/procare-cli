@@ -17,7 +17,7 @@ No Python interpreter, no Playwright, no browser runtime.
 - **Atomic local media downloads (`media download`):** Downloads photos and videos to deterministic paths with magic-byte format detection, SHA-256 hashes, and idempotent `--skip-existing` re-runs.
 - **Universal `--dry-run`:** Every read and write command supports `--dry-run --json` with zero network or disk side effects.
 - **Gated outbound messaging:** `messages send` is blocked by default (`exit 78`) unless explicitly enabled via exported `PROCARE_ALLOW_SEND=true` or trusted user config (`allow_send: true`).
-- **Self-healing:** Automatically re-authenticates on expired tokens (`401`), backs off and retries `429`/`5xx` errors, and writes media atomically so interrupted runs recover cleanly.
+- **Self-healing:** Automatically re-authenticates on expired tokens (`401`), backs off and retries `429`/`5xx` errors on reads and login (never automatically retrying outbound `messages send` on `5xx` or connection drops to prevent duplicate delivery), and writes media atomically so interrupted runs recover cleanly.
 
 ## Install
 

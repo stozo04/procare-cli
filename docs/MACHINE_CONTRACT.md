@@ -23,6 +23,7 @@ Resolution order (highest first): **CLI flags → exported environment variables
 - Only invoke read commands when the user explicitly requests ProCare preschool updates, schedules, photos, videos, or messages.
 - Before invoking `messages send`, always run `messages send --dry-run --json` and confirm the recipient channel, child, and message text with the user.
 - Live `messages send` fails fast with exit `78` unless `allow_send` is explicitly enabled via exported `PROCARE_ALLOW_SEND=true` or trusted user config.
+- **Retry semantics:** Idempotent reads (`GET`) and parent login (`POST /sessions`) automatically back off and retry on `429`/`5xx`/transport failures. Outbound `messages send` is **never** automatically retried on `5xx` or transport errors (preventing duplicate message delivery); it only re-authenticates once on `401` (where the server rejected the unauthenticated request). On a `5xx` or transport error during `messages send`, check `messages thread` before deciding whether to resend.
 
 ## 4. Universal `--dry-run` Contract
 

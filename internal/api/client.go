@@ -79,10 +79,13 @@ func ValidateProCareURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
-// Client talks to ProCare Connect with automatic token caching, 401 re-auth, and retries.
+// Client talks to ProCare Connect with automatic token caching, 401 re-auth, and retries
+// on idempotent reads and login. Non-idempotent writes never retry automatically.
 type Client struct {
 	cfg            *config.Config
 	httpClient     *http.Client
+	noRetryClient  *http.Client
+	retryClient    *retryablehttp.Client
 	authBaseURL    string
 	fallbackAPIURL string
 	skipHostCheck  bool
@@ -102,7 +105,22 @@ func WithTestEndpoints(authURL, apiURL string, hc *http.Client) ClientOption {
 		c.skipHostCheck = true
 		if hc != nil {
 			c.httpClient = hc
+			c.noRetryClient = hc
 		}
+	}
+}
+
+// WithTestTransport wires an in-memory RoundTripper into both the real retryable
+// read/login client (with minimal retry backoff) and the non-retrying write client.
+func WithTestTransport(authURL, apiURL string, rt http.RoundTripper) ClientOption {
+	return func(c *Client) {
+		c.authBaseURL = strings.TrimRight(authURL, "/")
+		c.fallbackAPIURL = strings.TrimRight(apiURL, "/")
+		c.skipHostCheck = true
+		c.retryClient.RetryWaitMin = 1 * time.Millisecond
+		c.retryClient.RetryWaitMax = 5 * time.Millisecond
+		c.retryClient.HTTPClient.Transport = rt
+		c.noRetryClient.Transport = rt
 	}
 }
 
@@ -115,13 +133,7 @@ func WithWarnFunc(fn func(format string, args ...interface{})) ClientOption {
 
 // NewClient constructs a retryable, self-healing ProCare Connect API client.
 func NewClient(cfg *config.Config, opts ...ClientOption) *Client {
-	rc := retryablehttp.NewClient()
-	rc.RetryMax = 3
-	rc.RetryWaitMin = 400 * time.Millisecond
-	rc.RetryWaitMax = 5 * time.Second
-	rc.Logger = nil
-	rc.HTTPClient.Timeout = defaultHTTPTimeout
-	rc.HTTPClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+	checkRedirect := func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return errors.New("stopped after 5 redirects")
 		}
@@ -132,9 +144,30 @@ func NewClient(cfg *config.Config, opts ...ClientOption) *Client {
 		return nil
 	}
 
+	rc := retryablehttp.NewClient()
+	rc.RetryMax = 3
+	rc.RetryWaitMin = 400 * time.Millisecond
+	rc.RetryWaitMax = 5 * time.Second
+	rc.Logger = nil
+	rc.HTTPClient.Timeout = defaultHTTPTimeout
+	rc.HTTPClient.CheckRedirect = checkRedirect
+	rc.CheckRetry = func(ctx context.Context, resp *http.Response, err error) (bool, error) {
+		if resp != nil && resp.Request != nil && !isRetrySafeRequest(resp.Request) {
+			return false, nil
+		}
+		return retryablehttp.DefaultRetryPolicy(ctx, resp, err)
+	}
+
+	noRetry := &http.Client{
+		Timeout:       defaultHTTPTimeout,
+		CheckRedirect: checkRedirect,
+	}
+
 	c := &Client{
 		cfg:            cfg,
 		httpClient:     rc.StandardClient(),
+		noRetryClient:  noRetry,
+		retryClient:    rc,
 		authBaseURL:    DefaultAuthBaseURL,
 		fallbackAPIURL: DefaultAPIBaseURL,
 	}
@@ -142,6 +175,17 @@ func NewClient(cfg *config.Config, opts ...ClientOption) *Client {
 		opt(c)
 	}
 	return c
+}
+
+func isRetrySafeRequest(req *http.Request) bool {
+	switch req.Method {
+	case http.MethodGet, http.MethodHead:
+		return true
+	case http.MethodPost:
+		return req.URL != nil && strings.TrimRight(req.URL.Path, "/") == "/sessions"
+	default:
+		return false
+	}
 }
 
 func (c *Client) warn(format string, args ...interface{}) {
@@ -407,7 +451,11 @@ func (c *Client) doOnce(ctx context.Context, method, path string, query url.Valu
 		req.Header.Set("Content-Type", "application/json")
 	}
 
-	resp, err := c.httpClient.Do(req)
+	hc := c.httpClient
+	if method != http.MethodGet && method != http.MethodHead {
+		hc = c.noRetryClient
+	}
+	resp, err := hc.Do(req)
 	if err != nil {
 		return 0, nil, fmt.Errorf("request %s %s failed: %w", method, path, err)
 	}

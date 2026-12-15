@@ -13,6 +13,7 @@
 - Enabling outbound messaging requires an explicit trusted source: exported `PROCARE_ALLOW_SEND=true`, `--config <path>`, exported `PROCARE_CONFIG`, or `<user-config-dir>/procare-cli/config.json`.
 - Implicit working-directory `config.json` and `.env` files **cannot** enable `allow_send` or redirect `token_cache_path`.
 - `messages send --dry-run` works even when `allow_send` is `false` so agents can safely preview payloads without network side effects.
+- **No automatic write retries:** Outbound `messages send` requests are attempted once and are never automatically retried on `5xx` or transport errors, preventing duplicate message delivery (automatic `429`/`5xx` retries apply only to idempotent reads and login; `401` still re-authenticates since the server rejected the request).
 
 ## Media Download Hygiene
 

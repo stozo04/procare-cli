@@ -251,3 +251,56 @@ func TestPlantedLegacyTokenIsNeverUsed(t *testing.T) {
 		t.Fatalf("planted legacy token must never be read")
 	}
 }
+
+func TestMessagesSend502AttemptsOnceAndExitsWithAPIErrorCode(t *testing.T) {
+	isolateCLIEnv(t)
+	t.Setenv(config.EnvEmail, "parent@example.com")
+	t.Setenv(config.EnvPassword, "pw")
+	t.Setenv(config.EnvAllowSend, "true")
+
+	const mockBase = "https://api-school.test.procareconnect.com"
+	var postCount atomic.Int32
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		rec := httptest.NewRecorder()
+		switch r.URL.Path {
+		case "/sessions":
+			rec.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(rec).Encode(map[string]interface{}{
+				"auth_token": "tok-ok",
+				"access_to":  "regular_requests",
+				"role":       "carer",
+				"sites":      []map[string]interface{}{{"base_url": mockBase, "is_default": true}},
+			})
+		case "/api/web/parent/kids":
+			_ = json.NewEncoder(rec).Encode(map[string]interface{}{
+				"kids": []map[string]interface{}{
+					{"id": "kid-1", "name": "Mila One", "first_name": "Mila"},
+				},
+			})
+		case "/api/web/parent/conversations":
+			postCount.Add(1)
+			rec.WriteHeader(http.StatusBadGateway)
+			_, _ = rec.Write([]byte(`{"error":"upstream 502"}`))
+		default:
+			rec.WriteHeader(http.StatusNotFound)
+		}
+		return rec.Result(), nil
+	})
+
+	var stdout, stderr bytes.Buffer
+	cmd := NewRootCmd(
+		WithStreams(&stdout, &stderr),
+		WithClientOptions(api.WithTestTransport("https://online-auth.procareconnect.com", mockBase, rt)),
+	)
+	cmd.SetArgs([]string{"messages", "send", "--kid", "Mila", "--body", "Running 5 mins late", "--json"})
+	err := cmd.Execute()
+	if err == nil {
+		t.Fatalf("expected error on 502")
+	}
+	if ExitCode(err) != ExitAuth {
+		t.Fatalf("expected exit code %d on API 502, got %d (%v)", ExitAuth, ExitCode(err), err)
+	}
+	if got := postCount.Load(); got != 1 {
+		t.Fatalf("expected exactly 1 POST on 502, got %d", got)
+	}
+}

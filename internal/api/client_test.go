@@ -205,3 +205,216 @@ func TestPaginationAndMediaMapping(t *testing.T) {
 		t.Fatalf("unexpected videos: %+v", vids)
 	}
 }
+
+func TestSendMessageNeverRetriesOn5xxOrTransportError(t *testing.T) {
+	const mockBase = "https://api-school.test.procareconnect.com"
+
+	t.Run("502 on conversation channel attempts once", func(t *testing.T) {
+		var postCount atomic.Int32
+		rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			rec := httptest.NewRecorder()
+			switch r.URL.Path {
+			case "/sessions":
+				rec.WriteHeader(http.StatusCreated)
+				_ = json.NewEncoder(rec).Encode(map[string]interface{}{
+					"auth_token": "tok-1",
+					"access_to":  "regular_requests",
+					"role":       "carer",
+					"sites":      []map[string]interface{}{{"base_url": mockBase, "is_default": true}},
+				})
+			case "/api/web/parent/conversations":
+				postCount.Add(1)
+				rec.WriteHeader(http.StatusBadGateway)
+				_, _ = rec.Write([]byte(`{"error":"bad gateway"}`))
+			default:
+				rec.WriteHeader(http.StatusNotFound)
+			}
+			return rec.Result(), nil
+		})
+
+		cfg := &config.Config{Email: "p@example.com", Password: "pw"}
+		client := NewClient(cfg, WithTestTransport("https://online-auth.procareconnect.com", mockBase, rt))
+
+		_, err := client.SendMessage(context.Background(), "conversation", "kid-1", "", "Running late")
+		if err == nil {
+			t.Fatalf("expected error on 502, got nil")
+		}
+		var statusErr *StatusError
+		if !errors.As(err, &statusErr) || statusErr.StatusCode != http.StatusBadGateway {
+			t.Fatalf("expected *StatusError(502), got %v", err)
+		}
+		if got := postCount.Load(); got != 1 {
+			t.Fatalf("SendMessage must attempt exactly 1 POST on 502, got %d", got)
+		}
+	})
+
+	t.Run("503 on admin channel attempts once", func(t *testing.T) {
+		var postCount atomic.Int32
+		rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			rec := httptest.NewRecorder()
+			switch r.URL.Path {
+			case "/sessions":
+				rec.WriteHeader(http.StatusCreated)
+				_ = json.NewEncoder(rec).Encode(map[string]interface{}{
+					"auth_token": "tok-1",
+					"access_to":  "regular_requests",
+					"role":       "carer",
+					"sites":      []map[string]interface{}{{"base_url": mockBase, "is_default": true}},
+				})
+			case "/api/web/parent/messages":
+				postCount.Add(1)
+				rec.WriteHeader(http.StatusServiceUnavailable)
+			default:
+				rec.WriteHeader(http.StatusNotFound)
+			}
+			return rec.Result(), nil
+		})
+
+		cfg := &config.Config{Email: "p@example.com", Password: "pw"}
+		client := NewClient(cfg, WithTestTransport("https://online-auth.procareconnect.com", mockBase, rt))
+
+		_, err := client.SendMessage(context.Background(), "admin", "kid-1", "Pickup", "Grandma picking up")
+		if err == nil {
+			t.Fatalf("expected error on 503, got nil")
+		}
+		if got := postCount.Load(); got != 1 {
+			t.Fatalf("SendMessage (admin) must attempt exactly 1 POST on 503, got %d", got)
+		}
+	})
+
+	t.Run("transport error on send attempts once", func(t *testing.T) {
+		var postCount atomic.Int32
+		rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Path == "/api/web/parent/conversations" {
+				postCount.Add(1)
+				return nil, errors.New("connection reset by peer")
+			}
+			rec := httptest.NewRecorder()
+			rec.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(rec).Encode(map[string]interface{}{
+				"auth_token": "tok-1",
+				"access_to":  "regular_requests",
+				"role":       "carer",
+				"sites":      []map[string]interface{}{{"base_url": mockBase, "is_default": true}},
+			})
+			return rec.Result(), nil
+		})
+
+		cfg := &config.Config{Email: "p@example.com", Password: "pw"}
+		client := NewClient(cfg, WithTestTransport("https://online-auth.procareconnect.com", mockBase, rt))
+
+		if _, err := client.SendMessage(context.Background(), "conversation", "kid-1", "", "Hi"); err == nil {
+			t.Fatalf("expected transport error, got nil")
+		}
+		if got := postCount.Load(); got != 1 {
+			t.Fatalf("SendMessage must attempt exactly 1 POST on transport error, got %d", got)
+		}
+	})
+}
+
+func TestSendMessageStillReAuthsOn401(t *testing.T) {
+	const mockBase = "https://api-school.test.procareconnect.com"
+	var loginCalls atomic.Int32
+	var postCalls atomic.Int32
+
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		rec := httptest.NewRecorder()
+		switch r.URL.Path {
+		case "/sessions":
+			loginCalls.Add(1)
+			rec.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(rec).Encode(map[string]interface{}{
+				"auth_token": "fresh-tok",
+				"access_to":  "regular_requests",
+				"role":       "carer",
+				"sites":      []map[string]interface{}{{"base_url": mockBase, "is_default": true}},
+			})
+		case "/api/web/parent/conversations":
+			postCalls.Add(1)
+			if r.Header.Get("Authorization") == "Bearer stale-tok" {
+				rec.WriteHeader(http.StatusUnauthorized)
+				return rec.Result(), nil
+			}
+			rec.WriteHeader(http.StatusCreated)
+			_, _ = rec.Write([]byte(`{"id":"msg-1"}`))
+		default:
+			rec.WriteHeader(http.StatusNotFound)
+		}
+		return rec.Result(), nil
+	})
+
+	tokPath := filepath.Join(t.TempDir(), "token.json")
+	if err := auth.Save(tokPath, auth.Token{
+		Token:   "stale-tok",
+		UserID:  "u-1",
+		Role:    "carer",
+		BaseURL: mockBase,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := &config.Config{Email: "p@example.com", Password: "pw", TokenCachePath: tokPath}
+	client := NewClient(cfg, WithTestTransport("https://online-auth.procareconnect.com", mockBase, rt))
+
+	if _, err := client.SendMessage(context.Background(), "conversation", "kid-1", "", "On our way"); err != nil {
+		t.Fatalf("SendMessage after 401 re-auth failed: %v", err)
+	}
+	if loginCalls.Load() != 1 || postCalls.Load() != 2 {
+		t.Fatalf("expected 1 re-login and 2 POSTs (401 + accepted), got logins=%d posts=%d", loginCalls.Load(), postCalls.Load())
+	}
+}
+
+func TestReadsAndLoginStillRetryOn429And5xx(t *testing.T) {
+	const mockBase = "https://api-school.test.procareconnect.com"
+	var loginCalls atomic.Int32
+	var kidsCalls atomic.Int32
+
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		rec := httptest.NewRecorder()
+		switch r.URL.Path {
+		case "/sessions":
+			if loginCalls.Add(1) == 1 {
+				rec.WriteHeader(http.StatusServiceUnavailable)
+				return rec.Result(), nil
+			}
+			rec.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(rec).Encode(map[string]interface{}{
+				"auth_token": "tok-retry-ok",
+				"access_to":  "regular_requests",
+				"role":       "carer",
+				"sites":      []map[string]interface{}{{"base_url": mockBase, "is_default": true}},
+			})
+		case "/api/web/parent/kids":
+			switch kidsCalls.Add(1) {
+			case 1:
+				rec.WriteHeader(http.StatusTooManyRequests)
+			case 2:
+				rec.WriteHeader(http.StatusBadGateway)
+			default:
+				_ = json.NewEncoder(rec).Encode(map[string]interface{}{
+					"kids": []map[string]interface{}{{"id": "kid-1", "name": "Mila"}},
+				})
+			}
+		default:
+			rec.WriteHeader(http.StatusNotFound)
+		}
+		return rec.Result(), nil
+	})
+
+	cfg := &config.Config{Email: "p@example.com", Password: "pw"}
+	client := NewClient(cfg, WithTestTransport("https://online-auth.procareconnect.com", mockBase, rt))
+
+	kids, err := client.Kids(context.Background())
+	if err != nil {
+		t.Fatalf("Kids failed after transient 429/502: %v", err)
+	}
+	if len(kids) != 1 || kids[0].ID != "kid-1" {
+		t.Fatalf("unexpected kids: %+v", kids)
+	}
+	if loginCalls.Load() != 2 {
+		t.Fatalf("expected Login to retry on 503 (2 attempts), got %d", loginCalls.Load())
+	}
+	if kidsCalls.Load() != 3 {
+		t.Fatalf("expected GET /parent/kids to retry on 429 and 502 (3 attempts), got %d", kidsCalls.Load())
+	}
+}

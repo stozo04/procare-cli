@@ -139,5 +139,5 @@ Every read and write command supports `--dry-run --json`, returning the exact pl
 
 - **`stdout` is parseable JSON** with `--json`; hints, counts, and warnings go to **`stderr`**.
 - **Exit codes:** `0` success, `2` auth/API failure, `64` usage/validation error, `78` config or `allow_send` gate error.
-- **Self-healing:** expired tokens (`401`) automatically re-authenticate and retry once; transient `429`/`5xx` errors back off and retry; interrupted media downloads leave no partial target files and resume cleanly with `--skip-existing`.
+- **Self-healing:** expired tokens (`401`) automatically re-authenticate and retry once; transient `429`/`5xx` errors back off and retry on idempotent reads and login (outbound `messages send` is never automatically retried on `5xx` or transport failures to avoid duplicate messages); interrupted media downloads leave no partial target files and resume cleanly with `--skip-existing`.
 - See `docs/MACHINE_CONTRACT.md` for full JSON contracts and `SECURITY.md` for security guarantees.
