@@ -69,6 +69,7 @@ changelog:
       order: 999
 
 release:
+  mode: replace
   draft: false
   prerelease: auto
   footer: |

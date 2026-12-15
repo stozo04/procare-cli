@@ -61,6 +61,14 @@ make test-race
 make check
 ```
 
+## Releasing
+
+Merging normal PRs only updates `main`. Release Please keeps one release PR open, titled `chore(main): release X.Y.Z`, with the next version picked from the PR titles since the last release (`fix:` bumps the patch number, `feat:` the minor number, `feat!:` the major number). Merging that release PR tags `vX.Y.Z`, and GoReleaser builds the Linux, macOS and Windows binaries and attaches them to the GitHub Release.
+
+Pushing a `v*` tag by hand still runs the Release workflow on its own. If you do, set `.github/.release-please-manifest.json` to the same version in a follow-up PR.
+
+Release Please needs **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests** turned on.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
