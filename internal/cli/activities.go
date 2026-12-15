@@ -51,10 +51,10 @@ func newActivitiesCmd(rt *runtimeEnv) *cobra.Command {
 							Method: http.MethodGet,
 							URL:    base + "/api/web/parent/daily_activities",
 							Query: map[string]string{
-								"kid_id":                              kidLabel,
+								"kid_id":                             kidLabel,
 								"filters[daily_activity][date_from]": dateFrom,
 								"filters[daily_activity][date_to]":   dateTo,
-								"page":                                "1",
+								"page":                               "1",
 							},
 						},
 					},

@@ -40,14 +40,14 @@ var ErrAuth = errors.New("authentication failed")
 // ErrHostPolicy indicates a URL violated the ProCare host allowlist.
 var ErrHostPolicy = errors.New("host policy violation")
 
-// APIError captures a non-2xx API response without leaking credentials.
-type APIError struct {
+// StatusError captures a non-2xx API response without leaking credentials.
+type StatusError struct {
 	StatusCode int
 	Endpoint   string
 	Message    string
 }
 
-func (e *APIError) Error() string {
+func (e *StatusError) Error() string {
 	if e.Message != "" {
 		return fmt.Sprintf("procare API %s returned HTTP %d: %s", e.Endpoint, e.StatusCode, e.Message)
 	}
@@ -58,7 +58,7 @@ func (e *APIError) Error() string {
 func ValidateProCareURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
-		return nil, fmt.Errorf("%w: invalid URL %q: %v", ErrHostPolicy, raw, err)
+		return nil, fmt.Errorf("%w: invalid URL %q: %w", ErrHostPolicy, raw, err)
 	}
 	if !strings.EqualFold(u.Scheme, "https") {
 		return nil, fmt.Errorf("%w: non-HTTPS scheme %q rejected", ErrHostPolicy, u.Scheme)
@@ -215,7 +215,7 @@ func (c *Client) Login(ctx context.Context) (auth.Token, error) {
 		Role:     "carer",
 		Platform: "web",
 	}
-	bodyBytes, err := json.Marshal(payload)
+	bodyBytes, err := json.Marshal(payload) //nolint:gosec // G117: intentional auth payload sent over HTTPS to online-auth.procareconnect.com
 	if err != nil {
 		return auth.Token{}, fmt.Errorf("encode login payload: %w", err)
 	}
@@ -251,7 +251,7 @@ func (c *Client) Login(ctx context.Context) (auth.Token, error) {
 		return auth.Token{}, fmt.Errorf("%w: %s", ErrAuth, msg)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return auth.Token{}, &APIError{StatusCode: resp.StatusCode, Endpoint: "/sessions", Message: strings.Join(ar.Errors, "; ")}
+		return auth.Token{}, &StatusError{StatusCode: resp.StatusCode, Endpoint: "/sessions", Message: strings.Join(ar.Errors, "; ")}
 	}
 	if ar.AccessTo != "" && ar.AccessTo != "regular_requests" {
 		return auth.Token{}, fmt.Errorf("%w: account requires additional verification (%s); disable MFA or verify device first", ErrAuth, ar.AccessTo)
@@ -358,7 +358,7 @@ func (c *Client) doAuthedJSON(ctx context.Context, method, path string, query ur
 			return fmt.Errorf("%w: API rejected refreshed token on %s", ErrAuth, path)
 		}
 		if status < 200 || status >= 300 {
-			return &APIError{StatusCode: status, Endpoint: path, Message: extractAPIErrorMessage(raw)}
+			return &StatusError{StatusCode: status, Endpoint: path, Message: extractAPIErrorMessage(raw)}
 		}
 		if out != nil && len(raw) > 0 {
 			if err := json.Unmarshal(raw, out); err != nil {

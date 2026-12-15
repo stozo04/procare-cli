@@ -10,6 +10,9 @@ linters:
     - errorlint
     - nilnil
   settings:
+    misspell:
+      ignore-rules:
+        - signins
     gosec:
       excludes:
         - G304

@@ -66,7 +66,7 @@ func ExitCode(err error) int {
 	if errors.Is(err, api.ErrAuth) {
 		return ExitAuth
 	}
-	var apiErr *api.APIError
+	var apiErr *api.StatusError
 	if errors.As(err, &apiErr) {
 		return ExitAuth
 	}

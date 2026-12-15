@@ -292,10 +292,10 @@ func newMessagesSendCmd(rt *runtimeEnv) *cobra.Command {
 	return cmd
 }
 
-func truncateOneLine(s string, max int) string {
+func truncateOneLine(s string, maxLen int) string {
 	s = strings.Join(strings.Fields(s), " ")
-	if len(s) <= max {
+	if len(s) <= maxLen {
 		return s
 	}
-	return s[:max-3] + "..."
+	return s[:maxLen-3] + "..."
 }

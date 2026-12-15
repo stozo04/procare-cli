@@ -208,7 +208,7 @@ func (d *Downloader) downloadOne(ctx context.Context, cleanOut string, item proc
 	}
 
 	tmpPath := destPath + ".part"
-	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return procare.DownloadResult{}, fmt.Errorf("create temp file %s: %w", tmpPath, err)
 	}
