@@ -1,0 +1,20 @@
+# Secrets & local config — NEVER commit
+.env
+config.json
+.token.json
+token.json
+
+# Build & test artifacts
+/bin/
+/dist/
+/procare-cli
+/procare-cli.exe
+*.out
+coverage.txt
+
+# Local media downloads / captures
+/media/
+/REAL-PROCARE-JSON/
+
+# OS
+.DS_Store
