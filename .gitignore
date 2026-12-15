@@ -16,5 +16,7 @@ coverage.txt
 /media/
 /REAL-PROCARE-JSON/
 
-# OS
+# OS & Python cache
 .DS_Store
+__pycache__/
+*.pyc
