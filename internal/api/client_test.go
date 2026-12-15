@@ -86,7 +86,7 @@ func TestSelfHealingReAuthOn401(t *testing.T) {
 			}
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"kids": []map[string]interface{}{
-					{"id": "kid-1", "name": "Mila Test", "first_name": "Mila", "last_name": "Test"},
+					{"id": "kid-1", "name": "Alex Test", "first_name": "Alex", "last_name": "Test"},
 				},
 			})
 		default:
@@ -188,12 +188,12 @@ func TestPaginationAndMediaMapping(t *testing.T) {
 	cfg := &config.Config{Email: "p@example.com", Password: "pw"}
 	client := NewClient(cfg, WithTestEndpoints("https://online-auth.procareconnect.com", mockBase, hc))
 
-	kid := procare.Kid{ID: "k1", Name: "Mila"}
+	kid := procare.Kid{ID: "k1", Name: "Alex"}
 	acts, err := client.DailyActivities(context.Background(), kid, "2026-12-01", "2026-12-15", true)
 	if err != nil {
 		t.Fatalf("DailyActivities: %v", err)
 	}
-	if len(acts) != 1 || acts[0].KidName != "Mila" || len(acts[0].Raw) == 0 {
+	if len(acts) != 1 || acts[0].KidName != "Alex" || len(acts[0].Raw) == 0 {
 		t.Fatalf("unexpected activities: %+v", acts)
 	}
 
@@ -392,7 +392,7 @@ func TestReadsAndLoginStillRetryOn429And5xx(t *testing.T) {
 				rec.WriteHeader(http.StatusBadGateway)
 			default:
 				_ = json.NewEncoder(rec).Encode(map[string]interface{}{
-					"kids": []map[string]interface{}{{"id": "kid-1", "name": "Mila"}},
+					"kids": []map[string]interface{}{{"id": "kid-1", "name": "Alex"}},
 				})
 			}
 		default:

@@ -43,7 +43,7 @@ func TestMediaDownloadSniffsMagicBytesAndSkipExisting(t *testing.T) {
 		{
 			ID:          "abc1234567890",
 			KidID:       "kid-1",
-			KidName:     "Mila Test",
+			KidName:     "Alex Test",
 			Kind:        "photo",
 			Date:        "2026-12-15",
 			CreatedAt:   "2026-12-15T10:30:00Z",
@@ -52,7 +52,7 @@ func TestMediaDownloadSniffsMagicBytesAndSkipExisting(t *testing.T) {
 		{
 			ID:          "vid9876543210",
 			KidID:       "kid-1",
-			KidName:     "Mila Test",
+			KidName:     "Alex Test",
 			Kind:        "video",
 			Date:        "2026-12-15",
 			CreatedAt:   "2026-12-15T11:15:00Z",

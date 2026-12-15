@@ -157,7 +157,7 @@ func TestMessagesSendWorksWithExportedAllowSendAndMultiChildSafety(t *testing.T)
 		case "/api/web/parent/kids":
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"kids": []map[string]interface{}{
-					{"id": "kid-1", "name": "Mila One", "first_name": "Mila"},
+					{"id": "kid-1", "name": "Alex One", "first_name": "Alex"},
 					{"id": "kid-2", "name": "Leo Two", "first_name": "Leo"},
 				},
 			})
@@ -190,7 +190,7 @@ func TestMessagesSendWorksWithExportedAllowSendAndMultiChildSafety(t *testing.T)
 		WithStreams(&stdout, &stderr),
 		WithClientOptions(api.WithTestEndpoints("https://online-auth.procareconnect.com", mockBase, hc)),
 	)
-	cmd2.SetArgs([]string{"messages", "send", "--kid", "Mila", "--body", "Running 5 mins late", "--json"})
+	cmd2.SetArgs([]string{"messages", "send", "--kid", "Alex", "--body", "Running 5 mins late", "--json"})
 	if err := cmd2.Execute(); err != nil {
 		t.Fatalf("messages send with --kid failed: %v", err)
 	}
@@ -274,7 +274,7 @@ func TestMessagesSend502AttemptsOnceAndExitsWithAPIErrorCode(t *testing.T) {
 		case "/api/web/parent/kids":
 			_ = json.NewEncoder(rec).Encode(map[string]interface{}{
 				"kids": []map[string]interface{}{
-					{"id": "kid-1", "name": "Mila One", "first_name": "Mila"},
+					{"id": "kid-1", "name": "Alex One", "first_name": "Alex"},
 				},
 			})
 		case "/api/web/parent/conversations":
@@ -292,7 +292,7 @@ func TestMessagesSend502AttemptsOnceAndExitsWithAPIErrorCode(t *testing.T) {
 		WithStreams(&stdout, &stderr),
 		WithClientOptions(api.WithTestTransport("https://online-auth.procareconnect.com", mockBase, rt)),
 	)
-	cmd.SetArgs([]string{"messages", "send", "--kid", "Mila", "--body", "Running 5 mins late", "--json"})
+	cmd.SetArgs([]string{"messages", "send", "--kid", "Alex", "--body", "Running 5 mins late", "--json"})
 	err := cmd.Execute()
 	if err == nil {
 		t.Fatalf("expected error on 502")
